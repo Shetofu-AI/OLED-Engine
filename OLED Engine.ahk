@@ -7508,7 +7508,6 @@ ClassifyWindowContext(snap, monIdx) {
     global Comp_Game_Processes, Media_Player_Processes, Browser_Processes
 
     exeLow := StrLower(snap.exe)
-    isFg   := (snap.HasProp("isFg") && snap.isFg)
 
     for proc in Comp_Game_Processes {
         if (exeLow = StrLower(proc)) {
@@ -7562,14 +7561,8 @@ ClassifyWindowContext(snap, monIdx) {
         return "movie_paused"
     }
 
-    if (isFg && !isBrowser) {
-        qState := 0
-        if (DllCall("shell32\SHQueryUserNotificationState", "Int*", &qState, "Int") = 0) {
-            if (qState = 3 || qState = 2) {
-                return "normal_game"
-            }
-        }
-    }
+    ; Shell notification state is global and can change when our dim overlay appears.
+    ; Classify unlisted games by the window on this monitor.
     if (isFs && !isBrowser) {
         return "normal_game"
     }
@@ -7977,85 +7970,84 @@ IsSilentMediaPlayerActive(hwnd, exeName, title) {
 }
 
 HasActiveAudioSession(targetPid, targetExe) {
-    static audioCache := Map()
+    static audioCache := Map(), enumerator := 0
     cacheKey := targetPid "_" StrLower(targetExe)
     now := A_TickCount
     if (audioCache.Has(cacheKey) && (now - audioCache[cacheKey].tick) < 800) {
         return audioCache[cacheKey].active
     }
     isActive := false
-    targetExeLow := StrLower(targetExe)
 
     try {
-        enumerator := ComObject("{BCDE0395-E52F-467C-8E3D-C4579291692E}", "{A95664D2-9614-4F35-A746-DE8DB63617E6}")
-        pDevice := 0
-        ComCall(4, enumerator, "UInt", 0, "UInt", 1, "Ptr*", &pDevice)
-        if pDevice {
-            iidMgr2 := Buffer(16, 0)
-            DllCall("ole32\CLSIDFromString", "Str", "{77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F}", "Ptr", iidMgr2.Ptr)
-            pMgr := 0
-            ComCall(3, pDevice, "Ptr", iidMgr2.Ptr, "UInt", 23, "Ptr", 0, "Ptr*", &pMgr)
-            if pMgr {
-                pEnum := 0
-                ComCall(5, pMgr, "Ptr*", &pEnum)
-                if pEnum {
-                    count := 0
-                    ComCall(3, pEnum, "Int*", &count)
-                    iidCtrl2 := Buffer(16, 0)
-                    DllCall("ole32\CLSIDFromString", "Str", "{BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D}", "Ptr", iidCtrl2.Ptr)
-                    iidMeter := Buffer(16, 0)
-                    DllCall("ole32\CLSIDFromString", "Str", "{C02216F6-8C67-4B5B-9D00-D008E73E0064}", "Ptr", iidMeter.Ptr)
-
-                    Loop count {
-                        pCtrl := 0
-                        ComCall(4, pEnum, "Int", A_Index - 1, "Ptr*", &pCtrl)
-                        if pCtrl {
-                            state := 0
-                            ComCall(3, pCtrl, "Int*", &state)
-                            if (state = 1) {
-                                pCtrl2 := 0
-                                if (ComCall(0, pCtrl, "Ptr", iidCtrl2.Ptr, "Ptr*", &pCtrl2, "Int") = 0 && pCtrl2) {
-                                    sPid := 0
-                                    ComCall(14, pCtrl2, "UInt*", &sPid)
-                                    matched := (sPid = targetPid)
-                                    if (!matched && sPid > 0) {
-                                        sExe := ""
-                                        try sExe := StrLower(ProcessGetName(sPid))
-                                        if (sExe = targetExeLow || (targetExeLow = "stremio.exe" && sExe = "stremio-runtime.exe")) {
-                                            matched := true
-                                        }
-                                    }
-                                    if matched {
-                                        pMeter := 0
-                                        if (ComCall(0, pCtrl, "Ptr", iidMeter.Ptr, "Ptr*", &pMeter, "Int") = 0 && pMeter) {
-                                            peak := 0.0
-                                            ComCall(3, pMeter, "Float*", &peak)
-                                            if (peak > 0.0001) {
-                                                isActive := true
-                                            }
-                                            ObjRelease(pMeter)
-                                        } else {
-                                            isActive := true
-                                        }
-                                    }
-                                    ObjRelease(pCtrl2)
-                                }
-                            }
-                            ObjRelease(pCtrl)
-                            if isActive {
-                                break
-                            }
-                        }
-                    }
-                    ObjRelease(pEnum)
+        if !enumerator {
+            enumerator := ComObject("{BCDE0395-E52F-467C-8E3D-C4579291692E}", "{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+        }
+        ; Apps can play on a different output from the default device, e.g. an audio mixer.
+        devices := ComValue(13, 0)
+        ComCall(3, enumerator, "UInt", 0, "UInt", 1, "Ptr*", devices)  ; active render endpoints
+        count := 0
+        ComCall(3, devices, "UInt*", &count)
+        targetExeLow := StrLower(targetExe)
+        Loop count {
+            try {
+                device := ComValue(13, 0)
+                ComCall(4, devices, "UInt", A_Index - 1, "Ptr*", device)
+                if HasActiveAudioSessionOnDevice(device, targetPid, targetExeLow) {
+                    isActive := true
+                    break
                 }
-                ObjRelease(pMgr)
             }
-            ObjRelease(pDevice)
         }
     }
     audioCache[cacheKey] := { tick: now, active: isActive }
     return isActive
+}
+
+HasActiveAudioSessionOnDevice(device, targetPid, targetExeLow) {
+    iidMgr2 := Buffer(16, 0)
+    DllCall("ole32\CLSIDFromString", "Str", "{77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F}", "Ptr", iidMgr2.Ptr)
+    manager := ComValue(13, 0)
+    ComCall(3, device, "Ptr", iidMgr2.Ptr, "UInt", 23, "Ptr", 0, "Ptr*", manager)
+
+    sessions := ComValue(13, 0)
+    ComCall(5, manager, "Ptr*", sessions)
+    count := 0
+    ComCall(3, sessions, "Int*", &count)
+    Loop count {
+        try {
+            session := ComValue(13, 0)
+            ComCall(4, sessions, "Int", A_Index - 1, "Ptr*", session)
+            state := 0
+            ComCall(3, session, "Int*", &state)
+            if (state != 1) {
+                continue
+            }
+
+            session2 := ComObjQuery(session, "{BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D}")
+            pid := 0
+            ComCall(14, session2, "UInt*", &pid)
+            if (pid != targetPid) {
+                exe := ""
+                if (pid > 0) {
+                    try exe := StrLower(ProcessGetName(pid))
+                }
+                if (exe != targetExeLow && !(targetExeLow = "stremio.exe" && exe = "stremio-runtime.exe")) {
+                    continue
+                }
+            }
+
+            try meter := ComObjQuery(session, "{C02216F6-8C67-4B5B-9D00-D008E73E0064}")
+            catch {
+                return true
+            }
+            peak := 0.0
+            ComCall(3, meter, "Float*", &peak)
+            if (peak > 0.0001) {
+                return true
+            }
+        }
+    }
+    return false
 }
 
 IsWindowFullscreenOnMonitor(hwnd, monIndex) {
