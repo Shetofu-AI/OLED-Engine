@@ -2154,6 +2154,8 @@ GetLiveStatusLines(monIdx, isPrimary) {
 
     if !autoOn {
         delayTxt := "never (Auto dim is off)"
+    } else if IsDiscordVideoActive() {
+        delayTxt := "never during Discord video / screen sharing"
     } else if (alpha <= 0) {
         delayTxt := "never (Dim Level is 0%)"
     } else if (ctx = "movie_playing") {
@@ -2176,6 +2178,8 @@ GetLiveStatusLines(monIdx, isPrimary) {
 
     if isAutomationPaused {
         state := "Automation is paused"
+    } else if IsDiscordVideoActive() {
+        state := "Paused - Discord video / screen sharing"
     } else if IsExcludedProcessRunning() {
         state := "Paused - a Never Dim app is running"
     } else if isPrimary {
@@ -6906,7 +6910,7 @@ RestoreSettingsBackup() {
 
 IsExcludedProcessRunning() {
     global cachedExcludedRunning, lastExcludedCheckTick, Excluded_Processes
-    if PresetNeverDimActive() {
+    if (PresetNeverDimActive() || IsDiscordVideoActive()) {
         return true
     }
     if (Excluded_Processes.Length = 0) {
@@ -7740,6 +7744,83 @@ IsDisplayRequestedByApp() {
         }
     }
     return lastRaw || (now - lastTrueTick) < 2500
+}
+
+; Discord keeps a display request while sending or watching video / screen sharing, including in the background.
+; Match the request's owner rather than any system-wide display lock, so an idle Discord does not disable OLED care.
+IsDiscordVideoActive() {
+    static lastPollTick := -1000, cached := false, lastLogged := false, errorLogged := false
+    if (A_TickCount - lastPollTick < 1000 || IsScriptWindowDrag()) {
+        return cached
+    }
+    lastPollTick := A_TickCount
+    try {
+        cached := QueryDiscordDisplayRequest()
+        errorLogged := false
+    } catch as err {
+        cached := false
+        if !errorLogged {
+            DebugLogEvent("Discord display request check failed: " err.Message, "ERROR")
+            errorLogged := true
+        }
+    }
+    if (cached != lastLogged) {
+        lastLogged := cached
+        DebugLogEvent("Discord video / screen sharing: " (cached ? "active - keeping displays on" : "ended - idle timers resumed"))
+    }
+    return cached
+}
+
+QueryDiscordDisplayRequest() {
+    ; GetPowerRequestList uses POWER_REQUEST V4 on Windows 10 RS1 and later.
+    if (VerCompare(A_OSVersion, "10.0.14393") < 0) {
+        return false
+    }
+    static requests := Buffer(16384, 0)
+    Loop {
+        status := DllCall("powrprof\PowerInformationWithPrivileges", "Int", 45, "Ptr", 0, "UInt", 0, "Ptr", requests.Ptr, "UInt", requests.Size, "UInt")
+        if (status = 0) {
+            break
+        }
+        if (status = 0xC0000023 && requests.Size < 1048576) { ; STATUS_BUFFER_TOO_SMALL
+            requests := Buffer(requests.Size * 2, 0)
+            continue
+        }
+        throw Error("GetPowerRequestList returned " Format("0x{:08X}", status))
+    }
+    return HasDiscordDisplayRequest(requests)
+}
+
+HasDiscordDisplayRequest(requests) {
+    ; The kernel's relative offsets have native OS width, including under WOW64.
+    wordSize := A_Is64bitOS ? 8 : 4
+    wordType := A_Is64bitOS ? "UInt64" : "UInt"
+    diagOffset := A_Is64bitOS ? 32 : 28 ; ULONG mask + six ULONG request counts, aligned to SIZE_T
+    if (requests.Size < wordSize) {
+        throw Error("Truncated power request list")
+    }
+    count := NumGet(requests, 0, wordType)
+    if (count > requests.Size // wordSize - 1) {
+        throw Error("Invalid power request count")
+    }
+    Loop count {
+        offset := NumGet(requests, A_Index * wordSize, wordType)
+        if (offset > requests.Size - diagOffset - 5 * wordSize) {
+            throw Error("Invalid power request offset")
+        }
+        ; PowerRequestDisplayRequired is the first count. Ignore audio/system-only requests and kernel callers.
+        if (!(NumGet(requests, offset, "UInt") & 1) || !NumGet(requests, offset + 4, "UInt")
+            || NumGet(requests, offset + diagOffset + wordSize, "UInt") != 1) {
+            continue
+        }
+        pid := NumGet(requests, offset + diagOffset + 3 * wordSize, "UInt")
+        exe := ""
+        try exe := StrLower(ProcessGetName(pid)) ; a process may exit after the snapshot
+        if (exe = "discord.exe" || exe = "discordptb.exe" || exe = "discordcanary.exe") {
+            return true
+        }
+    }
+    return false
 }
 
 ; [smooth-2] True while THIS script's own window (the Settings window) is being dragged / resized. That move loop runs on the
@@ -10090,8 +10171,8 @@ ProcessManualExtraWake(now, hasCursorPos, curX, curY, activeExtraMon, mouseClick
     }
 
     if IsExcludedProcessRunning() {
-        ; A "never dim" preset keeps the SCREENS from dimming. Hiding the cursor / desktop icons on idle keeps running.
-        if PresetNeverDimActive() {
+        ; Never-dim presets and Discord video protect displays; cursor / desktop-icon idle hiding keeps running.
+        if (PresetNeverDimActive() || IsDiscordVideoActive()) {
             ResetDimIdleTimers(now)
             RunDesktopHideLogic(now)
         } else {
@@ -13280,6 +13361,7 @@ ShowHideDiagnostics() {
         out .= "Never-dim preset active: " (PresetNeverDimActive() ? "yes" : "no") "`n"
     }
     try out .= "Never-dim / excluded process running: " (IsExcludedProcessRunning() ? "yes" : "no") "`n"
+    try out .= "Discord video / screen sharing active: " (IsDiscordVideoActive() ? "yes" : "no") "`n"
     try out .= "Competitive game running: " (IsCompGameRunning() ? "yes" : "no") "`n"
     try out .= "Videos playing on monitors: " GetMoviePlayingMonitorsCached().Count "`n"
     try out .= "Rename / context-menu hold: " (IsDesktopHoldActive(now) ? "YES (keeps icons visible)" : "no") "`n"
