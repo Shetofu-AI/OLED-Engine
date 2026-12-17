@@ -108,7 +108,7 @@ class TaskbarDimming {
         try {
             this.Enabled := (IniRead(IniPath, "TaskbarDim", "Enabled", "0") = "1")
             p := IniRead(IniPath, "TaskbarDim", "Percent", "60")
-            this.Percent := IsNumber(p) ? Max(0, Min(100, Integer(p))) : 60
+            this.Percent := IsNumber(p) ? Max(0, Min(100, Integer(Float(p)))) : 60
             m := Trim(IniRead(IniPath, "TaskbarDim", "Monitors", "all"))
             this.Monitors := (m = "") ? "all" : m
             sty := StrLower(Trim(IniRead(IniPath, "TaskbarDim", "Style", "transparent")))
@@ -785,4 +785,13 @@ class TaskbarDimming {
             this.DestroyState(hwnd)
         }
     }
+}
+; Explorer restarted: the old taskbar windows are gone, so rebuild the overlays and re-apply auto-hide
+OnTaskbarCreated(*) {
+    SetTimer(TaskbarRecreated, -1500)
+}
+TaskbarRecreated() {
+    TaskbarDimming.DestroyAll()
+    TaskbarDimming.ApplyRuntime()
+    SyncWindowsTaskbarAutoHide(PresetTaskbarTarget())
 }
