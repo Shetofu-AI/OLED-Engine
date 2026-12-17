@@ -182,9 +182,9 @@ class NeverDim {
 
     static DiscordApps := Map("discord.exe", true, "discordptb.exe", true, "discordcanary.exe", true)
 
-    static QueryDiscordDisplayRequest() {
+    static QueryDiscordDisplayRequests() {
         if (VerCompare(A_OSVersion, "10.0.14393") < 0) {
-            return false
+            return Map()
         }
         static requests := Buffer(16384, 0)
         Loop {
@@ -198,10 +198,10 @@ class NeverDim {
             }
             throw Error("GetPowerRequestList returned " Format("0x{:08X}", status))
         }
-        return this.HasDiscordDisplayRequest(requests)
+        return this.GetDiscordDisplayRequestApps(requests)
     }
 
-    static HasDiscordDisplayRequest(requests) {
+    static GetDiscordDisplayRequestApps(requests) {
         wordSize := A_Is64bitOS ? 8 : 4
         wordType := A_Is64bitOS ? "UInt64" : "UInt"
         diagOffset := A_Is64bitOS ? 32 : 28
@@ -212,6 +212,7 @@ class NeverDim {
         if (count < 0 || count > requests.Size // wordSize - 1) {
             throw Error("Invalid power request count")
         }
+        apps := Map()
         Loop count {
             offset := NumGet(requests, A_Index * wordSize, wordType)
             if (offset < (count + 1) * wordSize || offset > requests.Size - diagOffset - 5 * wordSize) {
@@ -225,23 +226,34 @@ class NeverDim {
             exe := ""
             try exe := StrLower(ProcessGetName(pid))
             if this.DiscordApps.Has(exe) {
-                return true
+                apps[exe] := true
             }
+        }
+        return apps
+    }
+
+    static Evaluate() {
+        if this.EvaluateList() {
+            return true
+        }
+        this.GetActiveShareExes(&backgroundDiscord)
+        if backgroundDiscord {
+            this.Why := "Discord (live stream)"
+            this.LogShare()
+            return true
         }
         return false
     }
 
-    static Evaluate() {
-        return this.EvaluateList()
-    }
-
-    static GetActiveShareExes() {
+    static GetActiveShareExes(&backgroundDiscord := false) {
         global Never_Dim_On_Share, Share_Fullscreen_Apps
-        static cache := Map(), lastTick := 0
+        static cache := Map(), cachedBackgroundDiscord := false, lastTick := 0
+        backgroundDiscord := false
         if !Never_Dim_On_Share {
             return Map()
         }
         if (A_TickCount - lastTick < 500) {
+            backgroundDiscord := cachedBackgroundDiscord
             return cache
         }
         lastTick := A_TickCount
@@ -263,7 +275,7 @@ class NeverDim {
                         active[nm] := RegExReplace(running[nm], "i)\.exe$") " (fullscreen)"
                     }
                 }
-               hasDiscordNeed := false
+                hasDiscordNeed := false
                 for exe in this.DiscordApps {
                     if need.Has(exe) {
                         hasDiscordNeed := true
@@ -272,10 +284,12 @@ class NeverDim {
                 }
                 if hasDiscordNeed {
                     try {
-                        if this.QueryDiscordDisplayRequest() {
-                            for exe in this.DiscordApps {
-                                if need.Has(exe) {
-                                    active[exe] := "Discord (live stream)"
+                        for exe in this.QueryDiscordDisplayRequests() {
+                            if need.Has(exe) {
+                                active[exe] := "Discord (live stream)"
+                                ; A minimized or tray-only stream has no visible window to protect a monitor.
+                                if !states.Has(exe) {
+                                    backgroundDiscord := true
                                 }
                             }
                         }
@@ -315,6 +329,7 @@ class NeverDim {
         }
 
         cache := active
+        cachedBackgroundDiscord := backgroundDiscord
         return active
     }
 
