@@ -653,7 +653,7 @@ LiveWhy(s) {
 GetLiveStatusParts(monIdx, isPrimary) {
     global Primary_Auto_Enabled, isAutomationPaused, isManualBlackoutOn, isManualPrimaryDimOn, isAutoPrimaryDimmed, Debug_Log_Enabled
     global manualExtraMonSet, isManualExtraDimOn, extraMonDimmedSet, lastPrimaryActiveTick, lastExtraActiveTick, extraMonLastActiveTick
-    global primaryPreDimAlpha, extraMonPreDimSet
+    global primaryPreDimAlpha, extraMonPreDimSet, Never_Dim_On_Share
 
     ; Each monitor reports ITS OWN top window (never Monitor 1's / the foreground app's)
     info := GetMonitorContextInfo(monIdx)
@@ -673,11 +673,14 @@ GetLiveStatusParts(monIdx, isPrimary) {
         ctx := "movie_playing"
     }
     sec := isPrimary ? GetPrimaryTimeoutSeconds(ctx) : GetEffectiveExtraMonTimeoutSec(monIdx, ctx)
+    streamAwake := (ctx = "live_stream" && Never_Dim_On_Share)    ; [live-stream-label]
 
     if !autoOn {
         delayTxt := "Never (auto dim off)"
     } else if (alpha <= 0) {
         delayTxt := "Never (dim level 0%)"
+    } else if streamAwake {
+        delayTxt := "Never while live stream is on"
     } else if (ctx = "movie_playing") {
         delayTxt := "Never while video plays"
     } else if (sec <= 0) {
@@ -709,7 +712,7 @@ GetLiveStatusParts(monIdx, isPrimary) {
         appTxt := " · " LiveAppName(snap.exe) (modeTxt != "" ? " (" modeTxt ")" : "")
         iconPath := GetSnapExePath(snap)
     }
-    nowTxt := LiveCap(FriendlyCtx(ctx)) appTxt
+    nowTxt := (ctx = "live_stream" ? "Live stream" : LiveCap(FriendlyCtx(ctx))) appTxt
 
     if isAutomationPaused {
         state := "Dimming paused"
@@ -719,6 +722,8 @@ GetLiveStatusParts(monIdx, isPrimary) {
     } else if IsExcludedProcessRunning() {
         blocker := PresetNeverDimActive() ? "Preset active" : (NeverDim.Why != "" ? LiveWhy(NeverDim.Why) : "App running")
         state := "Never dim: " blocker
+    } else if (streamAwake && !isManualBlackoutOn && !isManualPrimaryDimOn && !isManualExtraDimOn && !manualExtraMonSet.Has(monIdx)) {
+        state := "Never dim: live stream"
     } else if isPrimary {
         state := isManualBlackoutOn ? "Blackout (manual)" : (isManualPrimaryDimOn ? "Dimmed (manual)" : (isAutoPrimaryDimmed ? "Dimmed (idle)" : (primaryPreDimAlpha > 0 ? "Gentle dim" : "Active")))
     } else {
@@ -1064,4 +1069,4 @@ GetExtraMonTrayLabel(monIdx) {
     hkDisp := ""
     try hkDisp := FormatHotkeyForDisplay(GetMonitorHotkeyVar(monIdx))
     return (hkDisp != "") ? ("Dim / Blackout Monitor " monIdx " (" hkDisp ")") : ("Dim / Blackout Monitor " monIdx)
-}
+}

@@ -59,6 +59,16 @@ BuildAboutTab(g, tabs, lay, aboutTabIdx, tabH) {
     boxLog := AddSectionBox(g, lay.bx, aboutY, lay.bw, 24 + logEditH + 14, logTitleText, UI_Dark_Mode)
     txtLogTitle := boxLog.title
     changelogEntries := [
+        ["Version", "2.4.2"],
+        ["New", "Taskbar sliders (#30): Added configurable Hover delay (0-5000 ms, default 350 ms) and Fade speed (0-2000 ms, default 450 ms) sliders under Settings → OLED Care → Taskbar (thanks to @danielb1000)"],
+        ["New", "Verified updates: The built-in updater now checks a signature before installing a new release to make sure the download hasn't been tampered with."],
+        ["Fixes", "Audio & Discord detection (#29): Fixed video detection on secondary audio outputs, resolved dim flicker, and keeps displays awake during Discord video and screen sharing (thanks to @tofurahie)"],
+        ["Fixes", "Taskbar 0 ms delay (#30): Fixed an edge case where a 0 ms hover delay failed to undim while hovering, and prevented division-by-zero when fade speed is 0 ms (thanks to @danielb1000)"],
+        ["Fixes", "Stability audit: Fixed several Windows API / 32-bit and 64-bit compatibility issues, improved multi-monitor layout handling and HDR detection accuracy, and added safety guards to prevent startup crashes (thanks to @Mateo627)"],
+        ["Fixes", "Live Status panel: Live streams now show as `"Live stream`" (no underscore) and clearly say when never-dim is keeping the screen awake."],
+        ["Improvements", "Automation cleanup: Refined automation reliability and cleanup behavior (thanks to @Mateo627)"],
+        ["Improvements", "Settings & layout (#30): Saves HoverDelayMs and FadeInMs under [TaskbarDim] in settings.ini, supports live preview and reset, and reclaims unused vertical space in OLED Care (thanks to @danielb1000)"],
+        ["Improvements", "Huge thanks to @Mateo627 for doing a massive code audit and helping make this release way more robust."],
         ["Version", "2.4.1"],
         ["New", "Always-On Browser Toolbar Dimming: Setting the Browser Dimmer idle timer to 0 now keeps the browser toolbar permanently dimmed regardless of mouse hover or interaction."],
         ["New", "G-Sync Status & Countdown in Automation Tab: Added a live G-Sync status badge and restoration timer so you can clearly see when G-Sync is toggled on or off and when it will revert."],
