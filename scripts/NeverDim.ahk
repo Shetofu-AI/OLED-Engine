@@ -259,8 +259,8 @@ class NeverDim {
         lastTick := A_TickCount
         active := Map()
 
+        running := this.AllProcessNames()
         if (Share_Fullscreen_Apps != "") {
-            running := this.AllProcessNames()
             need := Map()
             for part in StrSplit(Share_Fullscreen_Apps, ",") {
                 nm := StrLower(Trim(part))
@@ -312,8 +312,9 @@ class NeverDim {
                         Loop Reg, npRoot, "K" {
                             exePath := A_LoopRegName
                             exe := SubStr(exePath, InStr(exePath, "#", , -1) + 1)
-                            if (ProcessExist(exe) && this.CaptureActive(npRoot "\" exePath, bootFt)) {
-                                active[StrLower(exe)] := RegExReplace(exe, "i)\.exe$") " (screen share)"
+                            key := StrLower(exe)
+                            if ((running.Count ? running.Has(key) : ProcessExist(exe)) && this.CaptureActive(npRoot "\" exePath, bootFt)) {
+                                active[key] := RegExReplace(exe, "i)\.exe$") " (screen share)"
                             }
                         }
                     } else if this.CaptureActive(root "\" name, bootFt) {
