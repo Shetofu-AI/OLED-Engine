@@ -146,8 +146,7 @@ ImportSettings() {
     }
     ; Nothing pending may overwrite the imported files
     CloseSettingsGui()
-    SetTimer(SaveSettingsDeferred, 0)
-    SetTimer(SavePresetsToIni, 0)
+    CancelPendingSaves()
     if (BackupSettingsNow(true, " (before import)") = "") {
         return
     }
@@ -192,8 +191,7 @@ ImportSettings() {
         return
     }
     SkipCareSave := true    ; the exit handlers must not overwrite the OLED-care stats that were just imported
-    SetTimer(SaveSettingsDeferred, 0)
-    SetTimer(SavePresetsToIni, 0)
+    CancelPendingSaves()
     SafeReload()
 }
 
@@ -396,8 +394,7 @@ RestoreSettingsBackup() {
     if (BackupSettingsNow(true, " (before restore)") = "") {
         return
     }
-    SetTimer(SaveSettingsDeferred, 0)    ; a pending deferred save must not rewrite the restored script / settings
-    SetTimer(SavePresetsToIni, 0)
+    CancelPendingSaves()
     SkipCareSave := true
     try {
         for spec in specs {

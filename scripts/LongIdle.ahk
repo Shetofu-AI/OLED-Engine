@@ -322,7 +322,7 @@ BuildLongIdleCareRows(g, dark, y1, y2) {
         }
         SetStates()
         MarkSettingsDirty()
-        SetTimer(SavePresetsToIni, -500)
+        QueuePresetSave()
     }
 
     ; Put the stored value back into the box, in the unit that is currently selected

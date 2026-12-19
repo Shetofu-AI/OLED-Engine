@@ -1382,7 +1382,30 @@ PollHoverTooltipInner() {
 ; once per click (or inside a window rebuild) is slow and can stall, so saves are collected: only the last request in a
 ; burst runs, ~1.5 s after the last change, and never while a rebuild / color dialog is active.
 QueueSettingsSave() {
+    global settingsSavePending
+    settingsSavePending := true
     SetTimer(SaveSettingsDeferred, -1500)
+}
+
+CancelPendingSaves() {
+    global settingsSavePending, presetSavePending
+    SetTimer(SaveSettingsDeferred, 0)
+    SetTimer(SavePresetsToIni, 0)
+    settingsSavePending := false
+    presetSavePending := false
+}
+
+FlushPendingSaves() {
+    global settingsSavePending, presetSavePending, SkipCareSave
+    if (IsSet(SkipCareSave) && SkipCareSave) {
+        return
+    }
+    if (IsSet(presetSavePending) && presetSavePending) {
+        SavePresetsToIni()
+    }
+    if (IsSet(settingsSavePending) && settingsSavePending) {
+        SaveSettingsToScript()
+    }
 }
 
 SaveSettingsDeferred() {
