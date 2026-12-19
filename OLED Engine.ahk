@@ -607,7 +607,6 @@ lastWheelTick                      := 0    ; [wheel-wake] A_TickCount of the las
 prevRButtonDown                    := false
 lastMouseX                         := -99999
 lastMouseY                         := -99999
-lastGamepadPackets                 := [0, 0, 0, 0]
 
 cachedDisplayTopo                  := ""
 lastDisplayTopoTick                := 0
