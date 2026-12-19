@@ -17,6 +17,7 @@ PortableLocalKeys() {
           , ["settings.ini", "General", "StartWin"]
           , ["settings.ini", "App", "UtilOpenSettingsHotkey"]
           , ["settings.ini", "Updates", "AutoCheck"]
+          , ["AutomationConfig.ini", "General", "ForceClose"]
           , ["AutomationConfig.ini", "Paths", "NpiExe"]
           , ["AutomationConfig.ini", "Paths", "NipOff"]
           , ["AutomationConfig.ini", "Paths", "NipOn"]
@@ -301,6 +302,8 @@ ResetAutomationTab() {
     global AutoUI, DraftCfg
     DraftCfg["Enabled"] := 0
     DraftCfg["GsyncEnabled"] := 0
+    DraftCfg["ForceClose"] := 0
+    SetCtl(AutoUI["ChkForceClose"], 0)
     DraftCfg["ExitDelaySec"] := 6
     SetCtl(AutoUI["ChkEnabled"], 0)
     SetCtl(AutoUI["ChkGsync"], 0)
@@ -434,5 +437,6 @@ ScrubRestoredSettings(ownBackup) {
     }
     if (!ownBackup && FileExist(ConfigDir "\AutomationConfig.ini")) {
         IniWrite(0, ConfigDir "\AutomationConfig.ini", "General", "Enabled")
+        IniWrite(0, ConfigDir "\AutomationConfig.ini", "General", "ForceClose")
     }
 }
