@@ -168,8 +168,9 @@ LongIdleWakeWatch() {
     if (!retry && elapsedSinceOff < 1500) {
         return
     }
-    userInputAfterSettle := (lastCursorInputTick > longIdleOffTick + 1500) || (A_TimeIdle < elapsedSinceOff - 1500)
-    if (retry || userInputAfterSettle) {
+    ; Wait for DDC to settle, but count physical input since the command.
+    ; Ignore timer resets from a display change during that interval.
+    if (retry || A_TimeIdlePhysical < elapsedSinceOff || lastCursorInputTick > longIdleOffTick + 1500) {
         LongIdleWakeAll()
     }
 }

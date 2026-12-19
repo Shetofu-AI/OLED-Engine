@@ -160,6 +160,7 @@ CleanupOnExit(exitReason, exitCode) {
     try LongIdleWakeAll()
     DebugLogEvent("OLED Engine stopped (" exitReason ")")
     for fn in [
+        (*) => UnregisterDisplayPowerHook(),
         (*) => MediaSessionMonitor.Shutdown(),
         (*) => NeverDim.PdhShutdown(),
         (*) => StopDesktopIconWinEventHook(),

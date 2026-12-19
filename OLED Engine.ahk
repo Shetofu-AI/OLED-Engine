@@ -717,6 +717,8 @@ RegisterSessionLockHook()
 OnError(OnScriptRuntimeError)
 OnMessage(0x007E, OnDisplayOrPowerChange)
 OnMessage(0x0218, OnDisplayOrPowerChange)
+displaysOff := false
+try RegisterDisplayPowerHook()
 OnMessage(0x02B1, OnSessionChangeMsg)
 OnMessage(DllCall("RegisterWindowMessage", "Str", "TaskbarCreated", "UInt"), OnTaskbarCreated)
 OnMessage(0x0138, OnCtlColor)           ; WM_CTLCOLORSTATIC

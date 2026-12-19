@@ -233,7 +233,7 @@ GetExtraMonSetting(monIdx, key) {
             case "HdrComp": return Mon5_HDR_Comp_Sec
             case "HdrPause": return Mon5_HDR_Paused_Sec
         }
-    } else if (monIdx >= 6) {
+    } else if (monIdx = 1 || monIdx >= 6) {
         if !ExtraDynamicMonCfg.Has(monIdx) {
             ExtraDynamicMonCfg[monIdx] := Map(
                 "Auto", true, "HdrSdrMode", false, "CompAutoSdr", false,
@@ -340,8 +340,14 @@ SetExtraMonSetting(monIdx, key, val) {
         }
         return
     }
-    if (monIdx >= 6) {
+    if (monIdx = 1 || monIdx >= 6) {
         GetExtraMonSetting(monIdx, key)
+        switch key {
+            case "Auto", "HdrSdrMode", "CompAutoSdr": val := !!val
+            case "DimPercent", "HdrDimPercent": val := Max(0, Min(100, Integer(val)))
+            case "FadeMs": val := Max(0, Min(2000, Integer(val)))
+            default: val := Max(0, Integer(val))
+        }
         ExtraDynamicMonCfg[monIdx][key] := val
         return
     }
@@ -409,11 +415,13 @@ LoadSettingsFromIni() {
 
     keys := ["Auto", "HdrSdrMode", "CompAutoSdr", "DimPercent", "HdrDimPercent", "FadeMs",
              "SdrDesk", "SdrNorm", "SdrComp", "SdrPause", "HdrDesk", "HdrNorm", "HdrComp", "HdrPause"]
-    Loop (MAX_MONITORS - 1) {
-        mIdx := A_Index + 1
-        sec := "Monitor" mIdx
+    ; The primary settings use [Monitor1] even when Windows has another primary.
+    ; Load the secondary slot for index 1 last, inheriting its old Monitor2 values once.
+    Loop MAX_MONITORS {
+        mIdx := Mod(A_Index, MAX_MONITORS) + 1
+        sec := mIdx = 1 ? "ExtraMonitor1" : "Monitor" mIdx
         for k in keys {
-            cur := GetExtraMonSetting(mIdx, k)
+            cur := GetExtraMonSetting(mIdx = 1 ? 2 : mIdx, k)
             val := (k = "Auto" || k = "HdrSdrMode" || k = "CompAutoSdr")
                 ? ReadIniBool(sec, k, cur)
                 : ReadIniInt(sec, k, cur)
@@ -463,9 +471,9 @@ SaveSettingsToIni() {
 
     keys := ["Auto", "HdrSdrMode", "CompAutoSdr", "DimPercent", "HdrDimPercent", "FadeMs",
              "SdrDesk", "SdrNorm", "SdrComp", "SdrPause", "HdrDesk", "HdrNorm", "HdrComp", "HdrPause"]
-    Loop (MAX_MONITORS - 1) {
-        mIdx := A_Index + 1
-        sec := "Monitor" mIdx
+    Loop MAX_MONITORS {
+        mIdx := A_Index
+        sec := mIdx = 1 ? "ExtraMonitor1" : "Monitor" mIdx
         for k in keys {
             v := GetExtraMonSetting(mIdx, k)
             if (k = "Auto" || k = "HdrSdrMode" || k = "CompAutoSdr") {
